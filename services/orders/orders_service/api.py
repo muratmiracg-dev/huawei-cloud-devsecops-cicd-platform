@@ -2,7 +2,7 @@ import logging
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -18,8 +18,14 @@ Database = Annotated[Session, Depends(get_db)]
 
 
 @router.get("", response_model=list[OrderRead])
-def orders(database: Database) -> list[OrderRead]:
-    return repository.list_orders(database)
+def orders(
+    database: Database,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[OrderRead]:
+    # Bounded like the catalog listing: the order table only grows, and returning it
+    # whole made every list call slower and an easy way to exhaust memory.
+    return repository.list_orders(database, limit=limit, offset=offset)
 
 
 @router.get("/{order_id}", response_model=OrderRead)

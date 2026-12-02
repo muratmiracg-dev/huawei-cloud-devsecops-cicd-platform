@@ -157,6 +157,9 @@ Repeating the same key and payload returns the original order with HTTP `200`.
 Reusing a key for a different product or quantity returns HTTP `409`, preventing a
 retry or client bug from silently receiving an order that does not match its request.
 
+`GET /api/v1/orders` is paginated like the catalog: newest first, `limit` 1-100 (default 50)
+and `offset` >= 0, e.g. `curl "http://localhost:8002/api/v1/orders?limit=20&offset=40"`.
+
 ## Kubernetes and Helm
 
 The Helm chart includes:

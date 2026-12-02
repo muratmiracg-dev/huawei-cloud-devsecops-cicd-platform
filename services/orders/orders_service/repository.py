@@ -7,8 +7,12 @@ from sqlalchemy.orm import Session
 from orders_service.models import Order
 
 
-def list_orders(database: Session) -> list[Order]:
-    return list(database.scalars(select(Order).order_by(Order.created_at.desc())))
+def list_orders(database: Session, *, limit: int, offset: int) -> list[Order]:
+    # Newest first; the id breaks created_at ties so pages neither repeat nor skip orders.
+    statement = (
+        select(Order).order_by(Order.created_at.desc(), Order.id.desc()).offset(offset).limit(limit)
+    )
+    return list(database.scalars(statement))
 
 
 def get_order(database: Session, order_id: str) -> Order | None:

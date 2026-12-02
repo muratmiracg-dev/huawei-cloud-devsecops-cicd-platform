@@ -168,3 +168,22 @@ def test_failed_order_write_releases_the_reservation(client: TestClient, monkeyp
     with pytest.raises(RuntimeError):
         client.post("/api/v1/orders", json={"product_id": 8, "quantity": 1})
     assert FakeCatalogClient.releases == [FakeCatalogClient.reservations[-1].reservation_id]
+
+
+def test_order_listing_is_bounded_and_paginates(client: TestClient) -> None:
+    # The listing returned every order in one response; it is now bounded like the catalog.
+    created = [
+        client.post("/api/v1/orders", json={"product_id": 7, "quantity": 1}).json()["id"]
+        for _ in range(3)
+    ]
+    everything = [o["id"] for o in client.get("/api/v1/orders", params={"limit": 100}).json()]
+    assert set(created) <= set(everything)
+    first = [o["id"] for o in client.get("/api/v1/orders", params={"limit": 2}).json()]
+    second = [
+        o["id"] for o in client.get("/api/v1/orders", params={"limit": 2, "offset": 2}).json()
+    ]
+    # Stable order (created_at, then id) so consecutive pages neither repeat nor skip.
+    assert first + second == everything[:4]
+    assert len(client.get("/api/v1/orders").json()) == min(len(everything), 50)
+    for params in ({"limit": 0}, {"limit": 101}, {"offset": -1}):
+        assert client.get("/api/v1/orders", params=params).status_code == 422
