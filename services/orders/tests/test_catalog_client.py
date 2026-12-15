@@ -160,3 +160,30 @@ def test_release_posts_reservation_id_and_reports_failures() -> None:
     offline = CatalogClient("http://catalog.test", 5, httpx.MockTransport(unreachable))
     with pytest.raises(CatalogServiceError, match="unavailable"):
         asyncio.run(offline.release(UUID(RESERVATION_ID)))
+
+
+def test_commit_posts_reservation_id_and_reports_failures() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(204)
+
+    catalog = CatalogClient("http://catalog.test", 5, httpx.MockTransport(handler))
+    asyncio.run(catalog.commit(UUID(RESERVATION_ID)))
+    assert str(seen[0].url) == (
+        f"http://catalog.test/api/v1/products/reservations/{RESERVATION_ID}/commit"
+    )
+
+    conflict = CatalogClient(
+        "http://catalog.test", 5, httpx.MockTransport(lambda request: httpx.Response(409))
+    )
+    with pytest.raises(CatalogServiceError):
+        asyncio.run(conflict.commit(UUID(RESERVATION_ID)))
+
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down")
+
+    offline = CatalogClient("http://catalog.test", 5, httpx.MockTransport(unreachable))
+    with pytest.raises(CatalogServiceError, match="unavailable"):
+        asyncio.run(offline.commit(UUID(RESERVATION_ID)))

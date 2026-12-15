@@ -46,8 +46,11 @@ flowchart TD
   back; a duplicate key returns the stored order (200) rather than a 500. Each reservation
   is recorded with its decrement in one transaction and can be released at most once, so
   a retried compensation cannot double-credit stock and no caller can add stock without a
-  reservation. Release is best effort and logged when it fails; a durable outbox is the
-  next step for production.
+  reservation. Once the order is stored, orders calls
+  `POST /api/v1/products/reservations/{reservation_id}/commit`; a committed reservation
+  answers a later release with 409, so units that were sold cannot be returned to stock
+  and sold again. Release and commit are best effort and logged when they fail; a durable
+  outbox is the next step for production.
 - AOM and Prometheus-compatible metrics provide operational feedback.
 - Orders-to-catalog calls enforce a finite timeout in the `(0, 60]` second range so invalid
   configuration cannot disable the dependency boundary or create excessive request stalls.

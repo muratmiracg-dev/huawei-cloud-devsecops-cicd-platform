@@ -187,3 +187,23 @@ def test_order_listing_is_bounded_and_paginates(client: TestClient) -> None:
     assert len(client.get("/api/v1/orders").json()) == min(len(everything), 50)
     for params in ({"limit": 0}, {"limit": 101}, {"offset": -1}):
         assert client.get("/api/v1/orders", params=params).status_code == 422
+
+
+def test_confirmed_order_commits_its_reservation(client: TestClient) -> None:
+    # Without a commit the reservation stayed releasable after the units were sold.
+    from conftest import FakeCatalogClient
+
+    FakeCatalogClient.commits.clear()
+    FakeCatalogClient.releases.clear()
+    response = client.post("/api/v1/orders", json={"product_id": 9, "quantity": 1})
+    assert response.status_code == 201
+    assert FakeCatalogClient.commits == [FakeCatalogClient.reservations[-1].reservation_id]
+    assert FakeCatalogClient.releases == []
+
+    # An idempotent replay neither reserves nor commits again.
+    key = {"X-Idempotency-Key": "commit-replay-01"}
+    client.post("/api/v1/orders", headers=key, json={"product_id": 9, "quantity": 1})
+    commits = len(FakeCatalogClient.commits)
+    replay = client.post("/api/v1/orders", headers=key, json={"product_id": 9, "quantity": 1})
+    assert replay.status_code == 200
+    assert len(FakeCatalogClient.commits) == commits

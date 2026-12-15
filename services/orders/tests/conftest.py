@@ -24,9 +24,13 @@ from orders_service.schemas import ReservationResult  # noqa: E402
 class FakeCatalogClient:
     reservations: list[ReservationResult] = []
     releases: list[UUID] = []
+    commits: list[UUID] = []
 
     async def release(self, reservation_id: UUID) -> None:
         FakeCatalogClient.releases.append(reservation_id)
+
+    async def commit(self, reservation_id: UUID) -> None:
+        FakeCatalogClient.commits.append(reservation_id)
 
     async def reserve(self, product_id: int, quantity: int) -> ReservationResult:
         if product_id == 404:

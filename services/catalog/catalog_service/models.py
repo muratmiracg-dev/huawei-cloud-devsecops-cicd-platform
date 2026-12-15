@@ -17,7 +17,11 @@ class Product(Base):
 
 
 class InventoryReservation(Base):
-    """Units taken out of stock for one caller; released at most once."""
+    """Units taken out of stock for one caller.
+
+    Status moves from "reserved" to either "released" (units returned, at most once) or
+    "committed" (consumed by a confirmed order; can no longer be released).
+    """
 
     __tablename__ = "inventory_reservations"
 
