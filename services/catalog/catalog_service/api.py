@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from catalog_service import repository
@@ -74,3 +74,20 @@ def release(reservation_id: UUID, database: Database) -> ProductRead:
         return repository.release_reservation(database, str(reservation_id))
     except repository.ReservationNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except repository.ReservationStateError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.post(
+    "/reservations/{reservation_id}/commit",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def commit(reservation_id: UUID, database: Database) -> Response:
+    """Mark a reservation as consumed by a confirmed order so it can no longer be released."""
+    try:
+        repository.commit_reservation(database, str(reservation_id))
+    except repository.ReservationNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except repository.ReservationStateError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

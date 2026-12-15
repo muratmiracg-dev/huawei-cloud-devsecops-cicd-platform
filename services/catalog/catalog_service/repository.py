@@ -24,6 +24,10 @@ class ReservationNotFoundError(LookupError):
     pass
 
 
+class ReservationStateError(ValueError):
+    """The reservation is no longer in a state that allows the requested change."""
+
+
 def list_products(database: Session, *, limit: int, offset: int) -> list[Product]:
     return list(database.scalars(select(Product).order_by(Product.id).offset(offset).limit(limit)))
 
@@ -108,4 +112,44 @@ def release_reservation(database: Session, reservation_id: str) -> Product:
             .execution_options(synchronize_session=False)
         )
     database.commit()
+    status = _reservation_status(database, reservation_id)
+    if status == "committed":
+        # The units were sold: crediting them back would let the same stock be sold twice.
+        raise ReservationStateError(
+            f"Reservation {reservation_id} belongs to a confirmed order and cannot be released"
+        )
     return get_product(database, reservation.product_id, refresh=True)
+
+
+def commit_reservation(database: Session, reservation_id: str) -> None:
+    """Mark a reservation as consumed by a confirmed order (idempotent).
+
+    A reservation that stayed "reserved" after its order was confirmed could still be
+    released later, returning units that had already been sold to stock. Committing it
+    closes that path; a released reservation cannot be committed.
+    """
+
+    if database.get(InventoryReservation, reservation_id) is None:
+        raise ReservationNotFoundError(f"Reservation {reservation_id} was not found")
+    database.execute(
+        update(InventoryReservation)
+        .where(
+            InventoryReservation.id == reservation_id,
+            InventoryReservation.status == "reserved",
+        )
+        .values(status="committed")
+        .execution_options(synchronize_session=False)
+    )
+    database.commit()
+    if _reservation_status(database, reservation_id) != "committed":
+        raise ReservationStateError(
+            f"Reservation {reservation_id} was already released and cannot be committed"
+        )
+
+
+def _reservation_status(database: Session, reservation_id: str) -> str:
+    return database.scalar(
+        select(InventoryReservation.status)
+        .where(InventoryReservation.id == reservation_id)
+        .execution_options(populate_existing=True)
+    )

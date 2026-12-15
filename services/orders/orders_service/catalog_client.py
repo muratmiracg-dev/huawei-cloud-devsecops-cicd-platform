@@ -83,6 +83,22 @@ class CatalogClient:
         if response.is_error:
             raise CatalogServiceError("Catalog could not release the reservation")
 
+    async def commit(self, reservation_id: UUID) -> None:
+        """Mark a reservation as consumed by a confirmed order so it cannot be released."""
+        try:
+            async with httpx.AsyncClient(
+                base_url=self.base_url,
+                timeout=self.timeout_seconds,
+                transport=self._transport,
+            ) as client:
+                response = await client.post(
+                    f"/api/v1/products/reservations/{reservation_id}/commit"
+                )
+        except httpx.RequestError as exc:
+            raise CatalogServiceError("Catalog service is unavailable") from exc
+        if response.is_error:
+            raise CatalogServiceError("Catalog could not commit the reservation")
+
 
 def get_catalog_client() -> CatalogClient:
     settings = get_settings()

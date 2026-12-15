@@ -180,3 +180,33 @@ def test_release_cannot_mint_stock_without_a_reservation(client: TestClient) -> 
     malformed = client.post("/api/v1/products/reservations/not-a-uuid/release")
     assert malformed.status_code == 422
     assert client.get(f"/api/v1/products/{product['id']}").json()["stock"] == 4
+
+
+def test_committed_reservation_cannot_be_released(client: TestClient) -> None:
+    # A reservation that became a confirmed order used to stay "reserved", so a later
+    # release returned already-sold units to stock and allowed the same units to be
+    # sold twice.
+    product = create_product(client, sku="COMMIT-001", stock=4)
+    reserved = client.post(f"/api/v1/products/{product['id']}/reserve", json={"quantity": 3})
+    reservation_id = reserved.json()["reservation_id"]
+    base = f"/api/v1/products/reservations/{reservation_id}"
+
+    assert client.post(f"{base}/commit").status_code == 204
+    assert client.post(f"{base}/commit").status_code == 204  # idempotent
+    released = client.post(f"{base}/release")
+    assert released.status_code == 409
+    assert client.get(f"/api/v1/products/{product['id']}").json()["stock"] == 1
+
+
+def test_released_reservation_cannot_be_committed(client: TestClient) -> None:
+    product = create_product(client, sku="COMMIT-002", stock=4)
+    reserved = client.post(f"/api/v1/products/{product['id']}/reserve", json={"quantity": 2})
+    base = f"/api/v1/products/reservations/{reserved.json()['reservation_id']}"
+
+    assert client.post(f"{base}/release").status_code == 200
+    assert client.post(f"{base}/commit").status_code == 409
+    missing = client.post(
+        "/api/v1/products/reservations/00000000-0000-4000-8000-000000000000/commit"
+    )
+    assert missing.status_code == 404
+    assert client.get(f"/api/v1/products/{product['id']}").json()["stock"] == 4

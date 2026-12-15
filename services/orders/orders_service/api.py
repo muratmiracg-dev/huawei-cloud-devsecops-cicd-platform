@@ -99,7 +99,23 @@ async def add_order(
         await _release_quietly(catalog, reservation)
         raise
     ORDER_COUNT.inc()
+    await _commit_quietly(catalog, reservation)
     return created
+
+
+async def _commit_quietly(catalog: CatalogClient, reservation: ReservationResult) -> None:
+    """Mark the reservation as sold so a later release cannot return its units to stock.
+
+    The order is already stored, so a failed commit is logged rather than failing the
+    request; the reservation then stays releasable only by this service.
+    """
+    try:
+        await catalog.commit(reservation.reservation_id)
+    except CatalogServiceError:
+        logger.warning(
+            "Could not commit the catalog reservation of a confirmed order",
+            extra={"reservation_id": str(reservation.reservation_id)},
+        )
 
 
 async def _release_quietly(catalog: CatalogClient, reservation: ReservationResult) -> None:
